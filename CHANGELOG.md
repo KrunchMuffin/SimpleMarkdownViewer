@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.3 - 2026-12-12
+
+### Changed
+- Updated Avalonia to 12.2.1 and TextMateSharp to 3.0.1. Syntax highlighting in edit mode now uses a fully managed regex engine instead of a native library, with the same colours as before.
+
 ## 1.7.2 - 2026-11-20
 
 ### Changed
