@@ -38,7 +38,8 @@ jobs:
           $version = $env:TAG.TrimStart('v')
           $url = "https://github.com/${{ github.repository }}/releases/download/$env:TAG/SimpleMarkdownViewer-Setup-$version.exe"
           Invoke-WebRequest -Uri https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
-          .\wingetcreate.exe update DABWorx.SimpleMarkdownViewer --version $version --urls $url --submit --token $env:WINGET_TOKEN
+          # Inno Setup's stub is 32-bit, so wingetcreate detects x86 and can't match the x64 manifest
+          .\wingetcreate.exe update DABWorx.SimpleMarkdownViewer --version $version --display-version $version --urls "$url|x64" --submit --token $env:WINGET_TOKEN
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           "Opened a pull request in microsoft/winget-pkgs for $version" >> $env:GITHUB_STEP_SUMMARY
 
