@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Updated Markdig to 1.8.0, which includes several markdown parsing fixes, Avalonia to 12.2.2, TextMateSharp to 3.0.2 and highlight.js to 11.13.0.
+
 ## 1.7.3 - 2026-12-12
 
 ### Changed
