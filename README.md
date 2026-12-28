@@ -10,18 +10,23 @@ A lightweight, fast markdown and Mermaid viewer and editor for Windows, macOS an
 
 <table>
   <tr>
-    <th colspan="2" align="left">More apps from DAB Worx</th>
+    <th colspan="3" align="left">More apps from DAB Worx</th>
   </tr>
   <tr>
-    <td width="50%" valign="top">
+    <td width="33%" valign="top">
       <a href="https://bucketworx.com/?utm_source=github&utm_medium=readme&utm_campaign=smv"><img src="https://dabworx.com/bucketworx-icon.webp" width="48" height="48" align="left" alt="BucketWorx icon"></a>
-      <strong><a href="https://bucketworx.com/?utm_source=github&utm_medium=readme&utm_campaign=smv">BucketWorx</a></strong>, free public beta<br>
+      <strong><a href="https://bucketworx.com/?utm_source=github&utm_medium=readme&utm_campaign=smv">BucketWorx</a></strong><br>
       An S3 client for Windows, macOS and Linux. Manage buckets on Amazon S3, Cloudflare R2, Backblaze B2, Wasabi and MinIO from a desktop app, a CLI, or an MCP server for AI agents.
     </td>
-    <td width="50%" valign="top">
+    <td width="33%" valign="top">
       <a href="https://captureworx.app/?utm_source=github&utm_medium=readme&utm_campaign=smv"><img src="https://dabworx.com/captureworx-icon.webp" width="48" height="48" align="left" alt="CaptureWorx icon"></a>
-      <strong><a href="https://captureworx.app/?utm_source=github&utm_medium=readme&utm_campaign=smv">CaptureWorx</a></strong>, public beta<br>
+      <strong><a href="https://captureworx.app/?utm_source=github&utm_medium=readme&utm_campaign=smv">CaptureWorx</a></strong><br>
       A screenshot tool for Windows, macOS and Linux. Capture a region, a window or a whole scrolling page, mark it up with arrows, numbered steps and blur, then copy, save or share it.
+    </td>
+    <td width="33%" valign="top">
+      <a href="https://commitworx.com/?utm_source=github&utm_medium=readme&utm_campaign=smv"><img src="https://dabworx.com/commitworx-icon.webp" width="48" height="48" align="left" alt="CommitWorx icon"></a>
+      <strong><a href="https://commitworx.com/?utm_source=github&utm_medium=readme&utm_campaign=smv">CommitWorx</a></strong><br>
+      A visual Git client for Windows, macOS and Linux. Follow your branches on one graph, work on several at once in separate folders, and review changes line by line before you push.
     </td>
   </tr>
 </table>
@@ -227,7 +232,7 @@ Download Simple Markdown Viewer from the [official GitHub release](https://githu
 
 ## Privacy
 
-The app doesn't collect, store or send any personal information, and it has no telemetry or analytics. The only network request the app makes on its own is the [update check](#update-checks), which asks GitHub for the latest release version at most once a day and can be turned off with **Help > Check for Updates Automatically**. GitHub's handling of these requests is covered by the [GitHub Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+The app doesn't collect, store or send any personal information, and it has no telemetry or analytics. The only network requests the app makes on its own go to GitHub, at most once a day: the [update check](#update-checks), which asks for the latest release version, and a check for changes to its list of other DAB Worx apps. Turning off **Help > Check for Updates Automatically** stops both. Links in that list tell our websites that the visit came from this app. GitHub's handling of these requests is covered by the [GitHub Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 
 The documents you open can make requests too. If a markdown file links to remote images, video, audio or embedded pages, or your [custom CSS](#custom-css) loads remote stylesheets or fonts, the preview fetches them from those sites when it renders. Those sites see your IP address and which files were requested, even with update checks turned off. Files that only use local or embedded content don't make these requests.
 
