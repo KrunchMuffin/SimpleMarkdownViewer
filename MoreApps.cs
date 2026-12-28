@@ -5,6 +5,7 @@ using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Platform;
 
@@ -62,26 +63,30 @@ internal static partial class MoreApps
     }
 
     /// <summary>Downloads the list and its icons, and keeps them only if all of it is good</summary>
-    public static async Task DownloadAsync(string cachePath)
+    public static async Task DownloadAsync(string cachePath, CancellationToken stop)
     {
         var feed = FeedUrl;
 #if DEBUG
         // Debug builds can read the list from a test server instead
         feed = Environment.GetEnvironmentVariable("DABWORX_APPS_URL") ?? feed;
 #endif
-        using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(20) };
+        using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false });
+        // HttpClient's own timeout ends once the headers arrive; this covers the whole download
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        deadline.CancelAfter(TimeSpan.FromSeconds(30));
+        var token = deadline.Token;
         http.DefaultRequestHeaders.UserAgent.ParseAdd("SimpleMarkdownViewer");
 
         var list = await ReadAsync(async (name, limit) =>
         {
-            using var response = await http.GetAsync(feed + name, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
+            using var response = await http.GetAsync(feed + name, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
             if (response.StatusCode != System.Net.HttpStatusCode.OK)
                 throw new HttpRequestException($"{name}: {response.StatusCode}");
-            await using var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
+            await using var stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
             using var copy = new MemoryStream();
             var buffer = new byte[16 * 1024];
             int read;
-            while ((read = await stream.ReadAsync(buffer).ConfigureAwait(false)) > 0)
+            while ((read = await stream.ReadAsync(buffer, token).ConfigureAwait(false)) > 0)
             {
                 copy.Write(buffer, 0, read);
                 if (copy.Length > limit)
@@ -92,7 +97,8 @@ internal static partial class MoreApps
 
         Directory.CreateDirectory(Path.GetDirectoryName(cachePath)!);
         var temp = cachePath + ".tmp";
-        await File.WriteAllTextAsync(temp, JsonSerializer.Serialize(list)).ConfigureAwait(false);
+        await File.WriteAllTextAsync(temp, JsonSerializer.Serialize(list), token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
         File.Move(temp, cachePath, overwrite: true);
     }
 
@@ -106,7 +112,7 @@ internal static partial class MoreApps
         foreach (var app in list.Apps)
         {
             if (app is not { Id: not null, Url: not null, Icon: not null }
-                || !SlugPattern().IsMatch(app.Id) || !IsPlain(app.Name, 40) || !IsPlain(app.Description, 120)
+                || apps.Any(other => other.Id == app.Id) || !SlugPattern().IsMatch(app.Id) || !IsPlain(app.Name, 40) || !IsPlain(app.Description, 120)
                 || app.Url.Length > 200 || !LinkPattern().IsMatch(app.Url) || !IconPattern().IsMatch(app.Icon))
                 throw new InvalidDataException($"Invalid entry in the app list: {app?.Id}");
 
@@ -123,17 +129,30 @@ internal static partial class MoreApps
 
     private static bool IsSmallPng(byte[] data)
     {
-        static bool Fits(ReadOnlySpan<byte> side) =>
-            System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(side) is >= 1 and <= 512;
-        return data.Length > 24 && data.AsSpan().StartsWith(PngSignature)
-            && Fits(data.AsSpan(16, 4)) && Fits(data.AsSpan(20, 4));
+        uint Number(int at) => System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(at, 4));
+        if (data.Length < 24 || !data.AsSpan().StartsWith(PngSignature) || !data.AsSpan(12, 4).SequenceEqual("IHDR"u8)
+            || Number(16) is < 1 or > 512 || Number(20) is < 1 or > 512)
+            return false;
+
+        // Every part has to be there, through to the end marker
+        var pixels = false;
+        for (long at = 8; at + 12 <= data.Length;)
+        {
+            var kind = data.AsSpan((int)at + 4, 4);
+            var next = at + 12 + Number((int)at);
+            if (kind.SequenceEqual("IEND"u8))
+                return pixels && next == data.Length;
+            pixels |= kind.SequenceEqual("IDAT"u8);
+            at = next;
+        }
+        return false;
     }
 
     private static ReadOnlySpan<byte> PngSignature => [0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A];
 
     // Only characters an ordinary web address needs, so nothing is left for a shell or
-    // a browser to read differently
-    [GeneratedRegex(@"\Ahttps://[A-Za-z0-9][A-Za-z0-9\-._~/?=&%]*\z")]
+    // a browser to read differently, after a complete host name
+    [GeneratedRegex(@"\Ahttps://(?:[A-Za-z0-9](?:[A-Za-z0-9\-]*[A-Za-z0-9])?\.)+[A-Za-z0-9](?:[A-Za-z0-9\-]*[A-Za-z0-9])?(?:[/?][A-Za-z0-9\-._~/?=&%]*)?\z")]
     private static partial Regex LinkPattern();
 
     [GeneratedRegex(@"\A[a-z0-9\-]{1,40}\z")]

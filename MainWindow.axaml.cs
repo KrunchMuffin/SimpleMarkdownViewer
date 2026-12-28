@@ -65,6 +65,7 @@ public partial class MainWindow : Window
     private MoreApps.AppList? _moreApps;
     private bool _showMoreApps = true;
     private DateTime? _lastMoreAppsCheckUtc;
+    private CancellationTokenSource? _moreAppsDownload;
 
     private bool _isDarkMode = false;
     private bool _showPreviewLineNumbers = false;
@@ -447,7 +448,8 @@ public partial class MainWindow : Window
         SaveSettings();
         try
         {
-            await MoreApps.DownloadAsync(MoreAppsPath);
+            _moreAppsDownload = new CancellationTokenSource();
+            await MoreApps.DownloadAsync(MoreAppsPath, _moreAppsDownload.Token);
         }
         catch
         {
@@ -460,6 +462,8 @@ public partial class MainWindow : Window
     private void OnToggleMoreAppsClick(object? sender, RoutedEventArgs e)
     {
         _showMoreApps = !_showMoreApps;
+        if (!_showMoreApps)
+            _moreAppsDownload?.Cancel();
         _moreAppsMenuItem.IsChecked = _showMoreApps;
         SaveSettings();
         LoadMoreApps();
@@ -556,6 +560,8 @@ public partial class MainWindow : Window
     private void OnToggleAutoUpdateCheckClick(object? sender, RoutedEventArgs e)
     {
         _checkForUpdates = !_checkForUpdates;
+        if (!_checkForUpdates)
+            _moreAppsDownload?.Cancel();
         _autoUpdateCheckMenuItem.IsChecked = _checkForUpdates;
         SaveSettings();
         _statusText.Text = _checkForUpdates
@@ -1092,7 +1098,7 @@ public partial class MainWindow : Window
 <meta http-equiv=""Content-Security-Policy"" content=""default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'nonce-{_pageNonce}'"">
 <style>
     body {{ background-color: {bgColor}; color: {textColor}; font-family: -apple-system, sans-serif; 
-           display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }}
+           display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; }}
     .welcome {{ text-align: center; }}
     kbd {{ padding: 2px 6px; background: {(_isDarkMode ? "#21262d" : "#f6f8fa")}; border-radius: 4px; }}
     p {{ margin: 8px 0; }}
