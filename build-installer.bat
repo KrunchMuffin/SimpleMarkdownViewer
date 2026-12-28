@@ -58,6 +58,6 @@ echo ========================================
 echo BUILD COMPLETE!
 echo ========================================
 echo.
-echo Installer created: installer\SimpleMarkdownViewer-Setup-1.7.4.exe
+echo Installer created: installer\SimpleMarkdownViewer-Setup-1.7.5.exe
 echo.
 pause

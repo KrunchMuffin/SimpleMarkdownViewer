@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.7.5 - 2026-12-28
 
 ### Added
 - The welcome page lists our other apps, and **More apps** in the status bar opens the same list. The app checks GitHub for changes to the list at most once a day, and only while automatic update checks are on. Turn the list off with **Help > Show More DAB Worx Apps**.
