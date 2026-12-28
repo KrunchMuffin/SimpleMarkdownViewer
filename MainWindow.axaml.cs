@@ -56,6 +56,17 @@ public partial class MainWindow : Window
     // Written just before the app closes to install an update; read once on the next start
     private static readonly string ReopenAfterUpdatePath = Path.Combine(SettingsDir, "reopen-after-update.json");
 
+    // The last "More from DAB Worx" list downloaded
+    private static readonly string MoreAppsPath = Path.Combine(SettingsDir, "more-apps.json");
+
+    private readonly Button _moreAppsButton = null!;
+    private readonly StackPanel _moreAppsPanel = null!;
+    private readonly MenuItem _moreAppsMenuItem = null!;
+    private MoreApps.AppList? _moreApps;
+    private bool _showMoreApps = true;
+    private DateTime? _lastMoreAppsCheckUtc;
+    private CancellationTokenSource? _moreAppsDownload;
+
     private bool _isDarkMode = false;
     private bool _showPreviewLineNumbers = false;
 
@@ -144,6 +155,8 @@ public partial class MainWindow : Window
         public string? LatestKnownVersion { get; set; }
         public string? LatestKnownReleaseUrl { get; set; }
         public string? DismissedUpdateVersion { get; set; }
+        public bool ShowMoreApps { get; set; } = true;
+        public DateTime? LastMoreAppsCheckUtc { get; set; }
     }
 
     private void LoadSettings()
@@ -165,6 +178,8 @@ public partial class MainWindow : Window
                     _latestKnownVersion = settings.LatestKnownVersion;
                     _latestKnownReleaseUrl = settings.LatestKnownReleaseUrl;
                     _dismissedUpdateVersion = settings.DismissedUpdateVersion;
+                    _showMoreApps = settings.ShowMoreApps;
+                    _lastMoreAppsCheckUtc = settings.LastMoreAppsCheckUtc;
                 }
             }
         }
@@ -191,7 +206,9 @@ public partial class MainWindow : Window
                 LastUpdateCheckUtc = _lastUpdateCheckUtc,
                 LatestKnownVersion = _latestKnownVersion,
                 LatestKnownReleaseUrl = _latestKnownReleaseUrl,
-                DismissedUpdateVersion = _dismissedUpdateVersion
+                DismissedUpdateVersion = _dismissedUpdateVersion,
+                ShowMoreApps = _showMoreApps,
+                LastMoreAppsCheckUtc = _lastMoreAppsCheckUtc
             };
             var json = JsonSerializer.Serialize(settings);
             File.WriteAllText(SettingsPath, json);
@@ -278,6 +295,8 @@ public partial class MainWindow : Window
         _updateBanner.Background = new SolidColorBrush(Color.Parse(_isDarkMode ? "#0c2d4a" : "#ddf4ff"));
         _updateBannerText.Foreground = new SolidColorBrush(Color.Parse(_isDarkMode ? "#e6edf3" : "#1f2328"));
         _autoUpdateCheckMenuItem.IsChecked = _checkForUpdates;
+        _moreAppsMenuItem.IsChecked = _showMoreApps;
+        _moreAppsButton.Foreground = new SolidColorBrush(Color.Parse(_isDarkMode ? "#b0b0b0" : "#555555"));
     }
 
     public MainWindow()
@@ -296,6 +315,9 @@ public partial class MainWindow : Window
         _themeMenuItem = this.FindControl<MenuItem>("ThemeMenuItem")!;
         _lineNumbersMenuItem = this.FindControl<MenuItem>("LineNumbersMenuItem")!;
         _autoUpdateCheckMenuItem = this.FindControl<MenuItem>("AutoUpdateCheckMenuItem")!;
+        _moreAppsMenuItem = this.FindControl<MenuItem>("MoreAppsMenuItem")!;
+        _moreAppsButton = this.FindControl<Button>("MoreAppsButton")!;
+        _moreAppsPanel = this.FindControl<StackPanel>("MoreAppsPanel") ?? (StackPanel)((Flyout)_moreAppsButton.Flyout!).Content!;
         _updateBanner = this.FindControl<Border>("UpdateBanner")!;
         _updateBannerText = this.FindControl<TextBlock>("UpdateBannerText")!;
         _updateActionButton = this.FindControl<Button>("UpdateActionButton")!;
@@ -321,6 +343,7 @@ public partial class MainWindow : Window
         // Load settings
         LoadSettings();
         UpdateRecentMenu();
+        LoadMoreApps();
 
         // Editor colors now; TextMate highlighting is installed when edit mode is first used
         ApplyEditorColors();
@@ -359,6 +382,116 @@ public partial class MainWindow : Window
         _ = Task.Run(UpdateChecker.DeleteDownloadedInstallers);
 
         Opened += (s, e) => _ = CheckForUpdatesOnStartupAsync();
+        Opened += (s, e) => _ = RefreshMoreAppsAsync();
+    }
+
+    // ===================== More from DAB Worx =====================
+
+    private void LoadMoreApps()
+    {
+        _moreApps = _showMoreApps ? MoreApps.Load(MoreAppsPath) : null;
+        if (_moreApps?.Apps.Count == 0)
+            _moreApps = null;
+
+        _moreAppsButton.IsVisible = _moreApps != null;
+        _moreAppsPanel.Children.Clear();
+        if (_moreApps == null)
+            return;
+
+        _moreAppsPanel.Children.Add(new TextBlock { Text = _moreApps.Title, FontSize = 12, Opacity = 0.7, Margin = new Thickness(8, 0, 8, 4) });
+        foreach (var app in _moreApps.Apps)
+        {
+            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            text.Children.Add(new TextBlock { Text = app.Name, FontSize = 13, FontWeight = FontWeight.SemiBold });
+            text.Children.Add(new TextBlock { Text = app.Description, FontSize = 12, Opacity = 0.75, TextWrapping = TextWrapping.Wrap });
+
+            var row = new DockPanel();
+            try
+            {
+                using var png = new MemoryStream(Convert.FromBase64String(app.Icon));
+                var icon = new Image { Source = new Avalonia.Media.Imaging.Bitmap(png), Width = 32, Height = 32, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Top };
+                DockPanel.SetDock(icon, Dock.Left);
+                row.Children.Add(icon);
+            }
+            catch { /* the name is enough without its icon */ }
+            row.Children.Add(text);
+
+            var button = new Button
+            {
+                Content = row,
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(8),
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch
+            };
+            Avalonia.Automation.AutomationProperties.SetName(button, app.Name);
+            button.Click += (s, e) =>
+            {
+                _moreAppsButton.Flyout?.Hide();
+                OpenLink(app.Link);
+            };
+            _moreAppsPanel.Children.Add(button);
+        }
+    }
+
+    // Asks GitHub at most once a day, and only while automatic update checks are on, so
+    // that switch still stops every request the app makes on its own
+    private async Task RefreshMoreAppsAsync()
+    {
+        if (!_showMoreApps || !_checkForUpdates)
+            return;
+        if (_lastMoreAppsCheckUtc is { } last && DateTime.UtcNow - last is var age && age >= TimeSpan.Zero && age < UpdateCheckInterval)
+            return;
+
+        _lastMoreAppsCheckUtc = DateTime.UtcNow;
+        SaveSettings();
+        try
+        {
+            _moreAppsDownload = new CancellationTokenSource();
+            await MoreApps.DownloadAsync(MoreAppsPath, _moreAppsDownload.Token);
+        }
+        catch
+        {
+            return; // The last good list, or the built-in one, stays
+        }
+        LoadMoreApps();
+        RefreshWelcome();
+    }
+
+    private void OnToggleMoreAppsClick(object? sender, RoutedEventArgs e)
+    {
+        _showMoreApps = !_showMoreApps;
+        if (!_showMoreApps)
+            _moreAppsDownload?.Cancel();
+        _moreAppsMenuItem.IsChecked = _showMoreApps;
+        SaveSettings();
+        LoadMoreApps();
+        RefreshWelcome();
+        _ = RefreshMoreAppsAsync();
+    }
+
+    private void RefreshWelcome()
+    {
+        if (_selectedTabIndex < 0 || _selectedTabIndex >= _tabs.Count)
+            RefreshPreview();
+    }
+
+    private string GetWelcomeApps()
+    {
+        if (_moreApps == null)
+            return "";
+        static string Encode(string text) => System.Net.WebUtility.HtmlEncode(text);
+        var apps = string.Concat(_moreApps.Apps.Select(app =>
+            $"<button data-id='{Encode(app.Id)}'><img src='data:image/png;base64,{Encode(app.Icon)}' alt=''>" +
+            $"<span><strong>{Encode(app.Name)}</strong>{Encode(app.Description)}</span></button>"));
+        return $@"<section><h3>{Encode(_moreApps.Title)}</h3><div class='apps'>{apps}</div></section>
+<script nonce='{_pageNonce}'>
+    document.querySelectorAll('[data-id]').forEach(button => button.addEventListener('click', () => {{
+        const url = 'app://open-app?' + new URLSearchParams({{ token: '{_pageNonce}', id: button.dataset.id }});
+        if (typeof window.invokeCSharpAction === 'function') window.invokeCSharpAction(url); else location.href = url;
+    }}));
+</script>";
     }
 
     // ===================== Update Check =====================
@@ -427,6 +560,8 @@ public partial class MainWindow : Window
     private void OnToggleAutoUpdateCheckClick(object? sender, RoutedEventArgs e)
     {
         _checkForUpdates = !_checkForUpdates;
+        if (!_checkForUpdates)
+            _moreAppsDownload?.Cancel();
         _autoUpdateCheckMenuItem.IsChecked = _checkForUpdates;
         SaveSettings();
         _statusText.Text = _checkForUpdates
@@ -959,17 +1094,28 @@ public partial class MainWindow : Window
         var bgColor = _isDarkMode ? "#0d1117" : "#ffffff";
         var textColor = _isDarkMode ? "#8b949e" : "#656d76";
         return $@"<!DOCTYPE html>
-<html><head><meta charset=""UTF-8""><style>
+<html><head><meta charset=""UTF-8"">
+<meta http-equiv=""Content-Security-Policy"" content=""default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'nonce-{_pageNonce}'"">
+<style>
     body {{ background-color: {bgColor}; color: {textColor}; font-family: -apple-system, sans-serif; 
-           display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }}
+           display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; }}
     .welcome {{ text-align: center; }}
     kbd {{ padding: 2px 6px; background: {(_isDarkMode ? "#21262d" : "#f6f8fa")}; border-radius: 4px; }}
     p {{ margin: 8px 0; }}
+    section {{ width: min(840px, 100vw - 48px); margin-top: 56px; }}
+    h3 {{ margin: 0 0 8px; font-size: 12px; font-weight: 500; }}
+    .apps {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }}
+    button {{ display: flex; align-items: flex-start; gap: 10px; padding: 8px; border: 0; border-radius: 6px; background: none;
+              color: inherit; font: inherit; font-size: 12px; line-height: 1.4; text-align: left; cursor: pointer; }}
+    button:hover {{ background: {(_isDarkMode ? "#21262d" : "#f6f8fa")}; }}
+    img {{ width: 32px; height: 32px; flex-shrink: 0; }}
+    strong {{ display: block; font-size: 13px; color: {(_isDarkMode ? "#e6edf3" : "#1f2328")}; }}
 </style></head>
 <body><div class='welcome'>
     <h2>Simple Markdown Viewer</h2>
     <p>Press <kbd>Ctrl</kbd>+<kbd>O</kbd> to open a file</p>
     <p>or drag and drop markdown or Mermaid files here</p>
+    {GetWelcomeApps()}
 </div></body></html>";
     }
 
@@ -1054,6 +1200,11 @@ public partial class MainWindow : Window
             case "ready":
                 if (int.TryParse(GetQueryValue(uri, "v"), out var version))
                     _readyRenderVersion = version;
+                break;
+            case "open-app":
+                var id = GetQueryValue(uri, "id");
+                if (_moreApps?.Apps.FirstOrDefault(a => a.Id == id) is { } app)
+                    OpenLink(app.Link);
                 break;
             case "open-link":
                 var target = GetQueryValue(uri, "url");

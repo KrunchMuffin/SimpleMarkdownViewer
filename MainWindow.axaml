@@ -41,6 +41,8 @@
                 <MenuItem Header="Check for _Updates..." Click="OnCheckForUpdatesClick"/>
                 <MenuItem Header="Check for Updates _Automatically" x:Name="AutoUpdateCheckMenuItem"
                           ToggleType="CheckBox" Click="OnToggleAutoUpdateCheckClick"/>
+                <MenuItem Header="_Show More DAB Worx Apps" x:Name="MoreAppsMenuItem"
+                          ToggleType="CheckBox" Click="OnToggleMoreAppsClick"/>
                 <Separator/>
                 <MenuItem Header="_Dev Tools" Click="OnDevToolsClick" InputGesture="F12"/>
                 <Separator/>
@@ -87,7 +89,18 @@
 
         <!-- Status Bar -->
         <Border DockPanel.Dock="Bottom" Background="#f0f0f0" Padding="8,4" x:Name="StatusBar">
-            <TextBlock x:Name="StatusText" Text="Ready - Open a markdown file (Ctrl+O)" FontSize="12" Foreground="Black"/>
+            <DockPanel>
+                <Button DockPanel.Dock="Right" x:Name="MoreAppsButton" Content="More apps" FontSize="12" Padding="4,0"
+                        Margin="12,0,0,0" Background="Transparent" BorderThickness="0" VerticalAlignment="Center">
+                    <Button.Flyout>
+                        <Flyout Placement="TopEdgeAlignedRight">
+                            <StackPanel x:Name="MoreAppsPanel" Width="300" Spacing="2"/>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+                <TextBlock x:Name="StatusText" Text="Ready - Open a markdown file (Ctrl+O)" FontSize="12" Foreground="Black"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
         </Border>
 
         <!-- Content Area: Editor + Preview -->
